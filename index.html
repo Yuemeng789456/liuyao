@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#16181d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>六爻金钱卦</title>
+<style>
+  :root{
+    --bg:#16181d; --panel:#1f232b; --gold:#d4af37;
+    --text:#e8e3d3; --muted:#9a9488; --line:#3a3f4a; --red:#e05a4a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh; padding:16px; display:flex; justify-content:center;
+    padding-top:calc(16px + env(safe-area-inset-top));
+    padding-bottom:calc(16px + env(safe-area-inset-bottom));
+  }
+  .wrap{width:100%;max-width:560px;}
+  h1{text-align:center;color:var(--gold);font-size:20px;letter-spacing:3px;margin:8px 0 4px;font-weight:600;}
+  .sub{text-align:center;color:var(--muted);font-size:12px;margin-bottom:18px;letter-spacing:1px;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;}
+  label{display:block;color:var(--muted);font-size:13px;margin-bottom:8px;}
+  input[type=text]{
+    width:100%;background:#12141a;border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:12px;font-size:16px;outline:none;
+  }
+  input[type=text]:focus{border-color:var(--gold);}
+  button{
+    width:100%;margin-top:12px;padding:14px;font-size:16px;letter-spacing:3px;
+    color:#1a1a1a;background:linear-gradient(180deg,#e2c14a,#b8912a);
+    border:none;border-radius:8px;font-weight:700;cursor:pointer;
+  }
+  button:active{transform:translateY(1px);}
+  button.secondary{background:transparent;color:var(--gold);border:1px solid var(--gold);font-weight:500;letter-spacing:2px;}
+  .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;font-size:13px;color:var(--muted);gap:12px;}
+  .head .q{color:var(--text);font-weight:600;text-align:right;}
+  .hex{
+    font-family:"Courier New",Consolas,monospace;font-size:14px;line-height:1.75;
+    white-space:pre;overflow-x:auto;background:#12141a;border-radius:8px;
+    padding:12px 10px;margin:10px 0;color:var(--text);
+  }
+  .hex .mv{color:var(--gold);font-weight:700;}
+  .row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px;gap:12px;}
+  .row:last-child{border-bottom:none;}
+  .row .k{color:var(--muted);flex-shrink:0;}
+  .row .v{color:var(--text);font-weight:600;text-align:right;}
+  .v.red{color:var(--red);}
+  .judge{
+    margin-top:10px;padding:12px;background:#12141a;border-left:3px solid var(--gold);
+    border-radius:6px;font-size:14px;line-height:1.8;color:var(--text);
+  }
+  .footer{text-align:center;color:var(--muted);font-size:11px;margin-top:20px;line-height:1.9;}
+  .hide{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>六 爻 金 钱 卦</h1>
+  <div class="sub">三枚铜钱 · 摇六次 · 自下而上成卦</div>
+
+  <div class="panel" id="setup">
+    <label for="q">所问之事</label>
+    <input id="q" type="text" placeholder="如：此次网恋之事，可否、吉凶" maxlength="60" autocomplete="off">
+    <button id="btnToss">摇 卦</button>
+  </div>
+
+  <div id="result" class="hide">
+    <div class="panel">
+      <div class="head"><span>问事</span><span class="q" id="rQ"></span></div>
+      <div class="head"><span>时间</span><span id="rT"></span></div>
+      <div class="hex" id="rHex"></div>
+      <div class="row"><span class="k">本　卦</span><span class="v red" id="rBen"></span></div>
+      <div class="row"><span class="k">变　卦</span><span class="v" id="rBian"></span></div>
+      <div class="row"><span class="k">动　爻</span><span class="v" id="rDong"></span></div>
+      <div class="row"><span class="k">上/下卦</span><span class="v" id="rTri"></span></div>
+      <div class="judge" id="rJudge"></div>
+    </div>
+    <button class="secondary" id="btnAgain">再摇一卦</button>
+  </div>
+
+  <div class="footer">
+    六神为简化装饰，不参与断卦。<br>
+    卦象仅供反思，不构成任何决策依据。
+  </div>
+</div>
+
+<script>
+/* ===================== 基础数据 ===================== */
+// 八卦（从下到上，1阳0阴）
+const TRIGRAMS = {
+  "1,1,1":["乾","天"], "0,0,0":["坤","地"],
+  "1,0,0":["震","雷"], "0,0,1":["艮","山"],
+  "0,1,0":["坎","水"], "1,0,1":["离","火"],
+  "1,1,0":["兑","泽"], "0,1,1":["巽","风"],
+};
+
+// 六十四卦名：key = 上卦 + 下卦
+const NAMES = {
+  "乾乾":"乾为天","乾坤":"天地否","乾震":"天雷无妄","乾艮":"天山遁",
+  "乾坎":"天水讼","乾离":"天火同人","乾兑":"天泽履","乾巽":"天风姤",
+  "坤乾":"地天泰","坤坤":"坤为地","坤震":"地雷复","坤艮":"地山谦",
+  "坤坎":"地水师","坤离":"地火明夷","坤兑":"地泽临","坤巽":"地风升",
+  "震乾":"雷天大壮","震坤":"雷地豫","震震":"震为雷","震艮":"雷山小过",
+  "震坎":"雷水解","震离":"雷火丰","震兑":"雷泽归妹","震巽":"雷风恒",
+  "艮乾":"山天大畜","艮坤":"山地剥","艮震":"山雷颐","艮艮":"艮为山",
+  "艮坎":"山水蒙","艮离":"山火贲","艮兑":"山泽损","艮巽":"山风蛊",
+  "坎乾":"水天需","坎坤":"水地比","坎震":"水雷屯","坎艮":"水山蹇",
+  "坎坎":"坎为水","坎离":"水火既济","坎兑":"水泽节","坎巽":"水风井",
+  "离乾":"火天大有","离坤":"火地晋","离震":"火雷噬嗑","离艮":"火山旅",
+  "离坎":"火水未济","离离":"离为火","离兑":"火泽睽","离巽":"火风鼎",
+  "兑乾":"泽天夬","兑坤":"泽地萃","兑震":"泽雷随","兑艮":"泽山咸",
+  "兑坎":"泽水困","兑离":"泽火革","兑兑":"兑为泽","兑巽":"泽风大过",
+  "巽乾":"风天小畜","巽坤":"风地观","巽震":"风雷益","巽艮":"风山渐",
+  "巽坎":"风水涣","巽离":"风火家人","巽兑":"风泽中孚","巽巽":"巽为风",
+};
+
+const JUDGE = {
+  "乾为天":"乾，元亨利贞。刚健不息，自强之道——事在人为，守正而勤，则亨通。",
+  "坤为地":"坤，元亨，利牝马之贞。厚德载物，柔顺承天——宜守成、宜辅佐、宜稳扎稳打。",
+  "水雷屯":"屯，元亨利贞，勿用有攸往。万事初生，艰难起步——宜建基、宜求助，不宜冒进。",
+  "山水蒙":"蒙，亨。匪我求童蒙，童蒙求我——事在启蒙求知，宜请教明白人，忌自作聪明。",
+  "水天需":"需，有孚，光亨，贞吉，利涉大川——险在前，守正待时，备而后动，方可涉险。",
+  "天水讼":"讼，有孚窒惕，中吉，终凶——争讼之象，宜和解、宜退让，忌硬碰到底。",
+  "地水师":"师，贞，丈人吉，无咎——兴师动众，须有正名与老成之人主持，纪律为先。",
+  "水地比":"比，吉。原筮元永贞，无咎——亲比辅佐之象，择善而从，得众则安。",
+  "风天小畜":"小畜，亨。密云不雨——小有积蓄，力量未足，宜蓄势待时，不宜大动。",
+  "天泽履":"履虎尾，不咥人，亨——如履虎尾，谨慎行事则安，恃勇冒进则危。",
+  "地天泰":"泰，小往大来，吉亨——天地交泰，上下相通，顺遂之象，然泰极须防否。",
+  "天地否":"否，否之匪人，不利君子贞——天地不交，闭塞不通，宜守正待变，不宜强求。",
+  "天火同人":"同人于野，亨，利涉大川——同心同德，公开合作则利，结党偏私则碍。",
+  "火天大有":"大有，元亨。自天祐之，吉无不利——所有者大，盛满之象，宜谦守，忌骄盈。",
+  "地山谦":"谦，亨，君子有终——谦受益，满招损，低调守正，终必有成。",
+  "雷地豫":"豫，利建侯行师——和乐顺动之象，宜顺势而为，然乐极须防怠惰。",
+  "泽雷随":"随，元亨利贞，无咎——随时随势，择善而从，然随人须随正，不可盲从。",
+  "山风蛊":"蛊，元亨，利涉大川。先甲三日，后甲三日——积弊待治，先清理旧患，方可开新。",
+  "地泽临":"临，元亨利贞。至于八月有凶——居高临下，亲民而治，然盛时须防后衰。",
+  "风地观":"观，盥而不荐，有孚颙若——观察观望之象，先看清再行动，宜静观不宜躁进。",
+  "火雷噬嗑":"噬嗑，亨，利用狱——咬合去梗，排除障碍之象，宜明断是非，依法而治。",
+  "山火贲":"贲，亨，小利有攸往——文饰之象，外表可观而实质须实，宜修文而不忘本。",
+  "山地剥":"剥，不利有攸往——剥落之象，阴盛阳衰，宜止不宜进，守静待复。",
+  "地雷复":"复，亨。出入无疾，朋来无咎——一阳来复，转机初现，宜循序渐进，不可急迫。",
+  "天雷无妄":"无妄，元亨利贞。其匪正有眚，不利有攸往——不妄为则吉，心存侥幸妄动则灾。",
+  "山天大畜":"大畜，利贞，不家食吉，利涉大川——大有蓄积，宜养贤蓄力，厚积而后发。",
+  "山雷颐":"颐，贞吉。观颐，自求口实——颐养之象，宜自食其力、自养其正，忌贪求于外。",
+  "泽风大过":"大过，栋桡，利有攸往，亨——刚过而中，压力过重，根基承重堪忧，不宜勉强冒进。",
+  "坎为水":"习坎，有孚，维心亨，行有尚——重险之象，唯诚信与清醒可渡，忌慌乱妄动。",
+  "离为火":"离，利贞，亨。畜牝牛吉——附丽之象，宜依附正道，柔顺守中，忌燥进。",
+  "泽山咸":"咸，亨，利贞，取女吉——感应之象，二气相通，宜以正相感，忌以私相诱。",
+  "雷风恒":"恒，亨，无咎，利贞，利有攸往——恒久不已，守常则亨。事贵有恒，忌中途改辙；稳定积累则利有攸往。",
+  "天山遁":"遁，亨，小利贞——退避之象，时不利则退，退而得正，非怯也。",
+  "雷天大壮":"大壮，利贞——刚壮之象，力盛须守正，恃强妄动则折。",
+  "火地晋":"晋，康侯用锡马蕃庶，昼日三接——晋升之象，宜顺势上进，光明磊落则吉。",
+  "地火明夷":"明夷，利艰贞——明入地中，晦暗之象，宜藏明守正，艰贞自守。",
+  "风火家人":"家人，利女贞——齐家之象，内外有序，各守其位则安。",
+  "火泽睽":"睽，小事吉——乖离之象，志不同行，宜求同存异，沟通为要，忌强合。",
+  "水山蹇":"蹇，利西南，不利东北，利见大人——跛足难行，险阻之象，宜止而求援，不宜硬闯。",
+  "雷水解":"解，利西南。无所往，其来复吉——解除之象，险难将散，宜顺势化解，忌再添乱。",
+  "山泽损":"损，有孚，元吉，无咎，可贞，利有攸往——损下益上，减损得当则吉，忌损而不当。",
+  "风雷益":"益，利有攸往，利涉大川——增益之象，损上益下，宜乘势进取，利涉大川。",
+  "泽天夬":"夬，扬于王庭，孚号有厉——决断之象，去恶务尽，然须明告慎行，忌恃刚。",
+  "天风姤":"姤，女壮，勿用取女——不期而遇之象，来者强而难御，须慎择，不可轻信。",
+  "泽地萃":"萃，亨。王假有庙，利见大人，亨，利贞——聚集之象，人气汇聚，宜正而聚，忌乱而散。",
+  "地风升":"升，元亨，用见大人，勿恤，南征吉——上升之象，循序渐进，宜借力而上。",
+  "泽水困":"困，亨，贞，大人吉，无咎——困顿之象，处困守正，言多不信，宜静守待通。",
+  "水风井":"井，改邑不改井，无丧无得。往来井井——养而不穷，关键在汲者是否得法，宜修己待用。",
+  "泽火革":"革，巳日乃孚，元亨利贞，悔亡——变革之象，时机成熟方可动，信而后行。",
+  "火风鼎":"鼎，元吉，亨——鼎新之象，去故取新，宜稳而正，忌轻浮。",
+  "震为雷":"震，亨。震来虩虩，笑言哑哑——震动之象，惊而后定，宜戒惧修省，忌慌乱。",
+  "艮为山":"艮，艮其背，不获其身，行其庭，不见其人，无咎——止之象，当止则止，宜静守。",
+  "风山渐":"渐，女归吉，利贞——循序渐进之象，如木生山，由低及高，宜慢不宜急。",
+  "雷泽归妹":"归妹，征凶，无攸利——仓促结合之象，位不当，多波折，宜慎始。",
+  "雷火丰":"丰，亨，王假之，勿忧，宜日中——丰盛之象，盛极须防衰，宜日中而照，忌盈满。",
+  "火山旅":"旅，小亨，旅贞吉——羁旅之象，身处异乡，宜柔顺守正，忌张扬。",
+  "巽为风":"巽，小亨，利有攸往，利见大人——顺入之象，宜谦逊顺行，忌优柔寡断。",
+  "兑为泽":"兑，亨，利贞——喜悦之象，以悦相感，宜正而悦，忌谄媚。",
+  "风水涣":"涣，亨。王假有庙，利涉大川，利贞——涣散之象，宜聚人心、解离散，利涉大川。",
+  "水泽节":"节，亨。苦节不可贞——知止有度则通，过度自我压抑亦非正道。",
+  "风泽中孚":"中孚，豚鱼吉，利涉大川，利贞——诚信感通，守正则吉，虚己方可涉险。",
+  "雷山小过":"小过，亨，利贞，可小事，不可大事——小有过越，宜小事谨慎，不宜大事冒进。",
+  "水火既济":"既济，亨小，利贞。初吉终乱——事已成，最忌松懈，守成须防后乱。",
+  "火水未济":"未济，亨。小狐汔济，濡其尾，无攸利——事未成，时机未到，急于求成则失利。",
+};
+
+/* ===================== 随机与摇卦 ===================== */
+function randBit(){
+  if (window.crypto && crypto.getRandomValues){
+    const a = new Uint8Array(1);
+    crypto.getRandomValues(a);
+    return a[0] & 1;
+  }
+  return Math.random() < 0.5 ? 1 : 0;
+}
+
+function toss(){
+  let back = 0;
+  for (let i=0;i<3;i++) back += randBit();  // 背为阳
+  if (back === 3) return {y:1, mv:true,  text:"老阳 ○ (阳动，变阴)"};
+  if (back === 0) return {y:0, mv:true,  text:"老阴 × (阴动，变阳)"};
+  if (back === 2) return {y:1, mv:false, text:"少阳 ─ (阳静)"};
+  return               {y:0, mv:false, text:"少阴 ┄ (阴静)"};
+}
+
+function triName(a,b,c){ return TRIGRAMS[`${a},${b},${c}`]; }
+function hexName(lower, upper){
+  return NAMES[upper[0]+lower[0]] || (upper[0]+"上"+lower[0]+"下");
+}
+
+/* 六神：简化起法，仅供排盘装饰，不参与断卦 */
+const GODS = ["青龙","朱雀","勾陈","腾蛇","白虎","玄武"];
+function todayStart(){
+  const days = Math.floor(Date.now()/86400000) + 719163; // 1970-01-01 ordinal=719163
+  return days % 6;
+}
+
+/* ===================== 自检 ===================== */
+function selfCheck(){
+  console.assert(TRIGRAMS["1,1,0"][0]==="兑", "兑卦爻象错误");
+  console.assert(TRIGRAMS["0,1,1"][0]==="巽", "巽卦爻象错误");
+  console.assert(Object.keys(NAMES).length===64, "六十四卦数量错误");
+  // 水泽节六三动 -> 水天需
+  const yy=[1,1,0,0,1,0], ch=[0,0,1,0,0,0];
+  const cv=yy.map((v,i)=>ch[i]?1-v:v);
+  const lo=triName(yy[0],yy[1],yy[2]), up=triName(yy[3],yy[4],yy[5]);
+  const cl=triName(cv[0],cv[1],cv[2]), cu=triName(cv[3],cv[4],cv[5]);
+  console.assert(hexName(lo,up)==="水泽节", "水泽节错误");
+  console.assert(hexName(cl,cu)==="水天需", "水天需错误");
+  console.log("自检通过：八卦、六十四卦表、水泽节六三变水天需均正确。");
+}
+selfCheck();
+
+/* ===================== 主流程 ===================== */
+function start(){
+  const q = (document.getElementById('q').value || "").trim() || "（未填写）";
+
+  const lines = [];
+  for (let i=0;i<6;i++) lines.push(toss());
+  const yy = lines.map(l=>l.y);
+  const mv = lines.map(l=>l.mv);
+
+  const lower = triName(yy[0],yy[1],yy[2]);
+  const upper = triName(yy[3],yy[4],yy[5]);
+  const ben = hexName(lower, upper);
+
+  const cv = yy.map((v,i)=> mv[i] ? 1-v : v);
+  let bian = "（无动爻，本卦即静卦）";
+  if (mv.some(Boolean)){
+    const cl = triName(cv[0],cv[1],cv[2]);
+    const cu = triName(cv[3],cv[4],cv[5]);
+    bian = hexName(cl, cu);
+  }
+
+  const st = todayStart();
+  const gods = [];
+  for (let i=0;i<6;i++) gods.push(GODS[(st+i)%6]);
+
+  const labels = ["初爻","二爻","三爻","四爻","五爻","上爻"];
+  let hexHtml = "";
+  for (let i=5;i>=0;i--){
+    const sym = yy[i]===1 ? "───────" : "─── ───";
+    const tag = mv[i] ? (yy[i]===1 ? "  ○动→变阴" : "  ×动→变阳") : "";
+    const line = `  ${labels[i]} [${gods[i]}] ${sym}${tag}`;
+    hexHtml += mv[i] ? `<span class="mv">${line}</span>\n` : line + "\n";
+  }
+
+  document.getElementById('rQ').textContent = q;
+  document.getElementById('rT').textContent = new Date().toLocaleString('zh-CN',{hour12:false});
+  document.getElementById('rHex').innerHTML = hexHtml;
+  document.getElementById('rBen').textContent = ben;
+  document.getElementById('rBian').textContent = bian;
+
+  const dong = [];
+  mv.forEach((m,i)=>{ if(m) dong.push(`第${i+1}爻`); });
+  document.getElementById('rDong').textContent = dong.length ? dong.join("、") : "无（静卦）";
+  document.getElementById('rTri').textContent = `${upper[0]}${upper[1]} / ${lower[0]}${lower[1]}`;
+  document.getElementById('rJudge').textContent = JUDGE[ben] || "（此卦辞从略，可查《周易》原文细参）";
+
+  document.getElementById('setup').classList.add('hide');
+  document.getElementById('result').classList.remove('hide');
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+document.getElementById('btnToss').addEventListener('click', start);
+document.getElementById('q').addEventListener('keydown', e=>{
+  if (e.key === 'Enter') start();
+});
+document.getElementById('btnAgain').addEventListener('click', ()=>{
+  document.getElementById('result').classList.add('hide');
+  document.getElementById('setup').classList.remove('hide');
+  document.getElementById('q').focus();
+});
+</script>
+</body>
+</html>
